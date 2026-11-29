@@ -1,78 +1,65 @@
 # ms-disponibilidade
 
-Microsserviço de disponibilidade dos docentes e interesse em disciplinas, desenvolvido para o TED da 2ª unidade, grupo 03.
+API de disponibilidade dos docentes e interesse em disciplinas do TED da 2ª unidade, grupo 03.
 
-Utiliza Java 25, Spring Boot 4.1.2, Spring Cloud 2025.1.4 e PostgreSQL. A aplicação atende na porta `8086` e se registra no Eureka como `ms-disponibilidade`.
+- Serviço: `ms-disponibilidade`, porta `8086`.
+- Banco: PostgreSQL, `disponibilidade_db`, porta externa `5446`.
+- Java 25, Spring Boot 4.1.2 e Spring Cloud 2025.1.4.
+
+A grade do colaborador pertence ao `ms-grade-horarios`, porta `8085`, em outro repositório. O Gateway valida docentes e disciplinas e envia a grade ativa para esta API. O serviço mantém apenas seu próprio banco e suas regras de negócio.
 
 ## Estrutura
 
-O código fica em `src/main/java/disponibilidade`:
+O código fica em `src/main/java/disponibilidade`, dividido em `controller`, `dto`, `entity`, `enums`, `exception`, `repository` e `service`. A configuração fica em `src/main/resources/application.yaml` e os testes em `src/test`.
 
-```text
-disponibilidade/
-├── MsDisponibilidadeApplication.java
-├── controller/
-├── dto/
-├── entity/
-├── enums/
-├── exception/
-├── repository/
-└── service/
-```
+## Executar com Docker
 
-Os controllers recebem as requisições, os services aplicam as regras de negócio e os repositories acessam o banco. A configuração fica em `src/main/resources/application.yaml`. Os testes seguem o mesmo pacote em `src/test/java` e usam H2.
+Abra o Docker Desktop. Na primeira execução, copie `.env.example` para `.env`. Depois, na raiz do projeto:
 
-## Executar
-
-Para executar pelo Docker, é necessário ter o Docker Desktop aberto. O JDK e o Maven usados na compilação ficam na imagem de build.
-
-No PowerShell, a partir da raiz do repositório:
-
-```powershell
-Copy-Item .env.example .env
+```shell
 docker compose up --build -d
 docker compose logs -f api
 ```
 
-O Compose sobe a API na porta `8086` e o PostgreSQL na porta `5446`. A API espera o banco ficar disponível antes de iniciar. A construção da imagem executa os testes automatizados e gera o JAR.
+O Compose compila e testa o projeto, inicia o PostgreSQL e sobe a API depois que o banco fica disponível.
 
-Para usar o Eureka, inicie o `service-discovery` na porta `8761`. Dentro do Docker, o endereço usado é `http://host.docker.internal:8761/eureka/`. Para testar apenas este microsserviço, defina `EUREKA_ENABLED=false` no arquivo `.env` antes de subir os contêineres.
+O Eureka deve estar rodando na porta `8761`. Para testar a API isoladamente, defina `EUREKA_ENABLED=false` no `.env`.
 
-O PostgreSQL fica disponível em `localhost:5446`, com o banco `disponibilidade_db`. O usuário e a senha padrão são `postgres`.
+Para parar a aplicação e o banco:
 
-Para parar os contêineres:
-
-```powershell
+```shell
 docker compose stop
 ```
 
-### Executar pela IDE ou pelo Maven
-
-Essa alternativa exige o JDK 25 instalado. Suba apenas o banco e execute a aplicação localmente:
-
-```powershell
-docker compose up -d postgres
-.\mvnw.cmd spring-boot:run
-```
-
-Se a API já estiver rodando no Docker, pare esse serviço com `docker compose stop api` antes de usar a mesma porta localmente. No Linux ou macOS, use `./mvnw` no lugar de `.\mvnw.cmd`.
-
 ## Configuração
 
-| Variável | Valor padrão |
+| Variável | Padrão |
 | --- | --- |
 | `SERVER_PORT` | `8086` |
 | `DB_PORT` | `5446` |
 | `DB_NAME` | `disponibilidade_db` |
 | `DB_USERNAME` | `postgres` |
 | `DB_PASSWORD` | `postgres` |
+| `EUREKA_ENABLED` | `true` |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` |
-| `EUREKA_ENABLED` | `true` (Docker) |
 | `EUREKA_DOCKER_URL` | `http://host.docker.internal:8761/eureka/` |
+| `EUREKA_DOCKER_HOSTNAME` | `localhost` |
 
-O Docker Compose lê o arquivo `.env` e repassa as configurações para os contêineres. A API usa `postgres:5432` para se conectar ao banco pela rede interna do Docker. A porta `5446` é usada para acesso a partir da máquina.
+No Docker, a API acessa o banco em `postgres:5432` e o servidor Eureka por `EUREKA_DOCKER_URL`. Ela se registra como `ms-disponibilidade`, anunciando a porta publicada em `SERVER_PORT`.
 
-Na execução local pelo Maven ou pela IDE, o Java não lê o `.env` automaticamente. Nesse caso, defina as variáveis no terminal ou na configuração da IDE. Para executar sem Eureka pelo Maven, use `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--eureka.client.enabled=false"`.
+O hostname anunciado é `localhost` para um Gateway executado na máquina. Se o Gateway também estiver em Docker, use `EUREKA_DOCKER_HOSTNAME=host.docker.internal` e recrie a API com `docker compose up -d api`.
+
+## Executar localmente
+
+É necessário ter o JDK 25 instalado. Se a API estiver rodando no Docker, pare esse serviço antes de usar a mesma porta:
+
+```shell
+docker compose stop api
+docker compose up -d postgres
+.\mvnw.cmd spring-boot:run
+```
+
+O Maven e a IDE não leem o `.env` automaticamente. Para alterar a configuração local, defina as variáveis no terminal ou na IDE. No Linux ou macOS, use `./mvnw` no lugar de `.\mvnw.cmd`.
 
 ## Endpoints
 
@@ -85,31 +72,23 @@ Na execução local pelo Maven ou pela IDE, o Java não lê o `.env` automaticam
 | POST | `/api/interesses-disciplinas` | Cadastrar interesse |
 | GET | `/api/interesses-disciplinas` | Listar por semestre e docente |
 
-O arquivo `requests.http` contém exemplos de requisições. Os cadastros retornam `201`. Erros de validação retornam `400`, recursos não encontrados retornam `404` e violações de regras de negócio retornam `409`.
+O arquivo `requests.http` contém exemplos para testar a API. Também é possível usar Postman ou Insomnia.
 
-## Regras
+Os cadastros retornam `201`. Os erros usam `ProblemDetail`: `400` para dados inválidos, `404` para recursos não encontrados e `409` para regras de negócio.
+
+## Regras de negócio
 
 - O horário de início deve ser anterior ao de fim.
-- A disponibilidade deve estar contida em um horário ativo da grade do mesmo dia e semestre. A grade é recebida no campo `gradeAtiva` da requisição.
+- A disponibilidade deve caber em um horário ativo da grade do mesmo dia e semestre, recebido em `gradeAtiva`.
 - Não pode haver disponibilidade ativa repetida para o mesmo docente, dia, intervalo e semestre.
 - O docente não pode repetir o interesse na mesma disciplina e semestre.
-- A prioridade do interesse deve estar entre 1 e 5.
-- As disponibilidades são listadas por dia da semana e horário. Os interesses são listados por prioridade.
+- A prioridade deve estar entre 1 e 5, sendo 1 a maior prioridade.
+- As disponibilidades são ordenadas por dia da semana e horário. Os interesses são ordenados por prioridade.
 
-## Testes e compilação
+## Testes automatizados
 
-```powershell
+```shell
 .\mvnw.cmd verify
 ```
 
-Os testes usam um banco em memória e não precisam do PostgreSQL nem do Eureka. O JAR é gerado em `target/`.
-
-Para testar os endpoints com a aplicação e o PostgreSQL em execução:
-
-```powershell
-.\scripts\testar-api.ps1
-```
-
-O roteiro executa 75 casos de cadastro, consulta, filtros, ordenação, inativação e validação de dados. Cada execução usa um identificador de docente diferente e cria registros fictícios com o nome `Docente Teste API`.
-
-O resultado de cada requisição aparece no terminal. O resumo e as respostas ficam salvos em `target/testes-api/ultimo-resultado.json`. O projeto oferece apenas a API, sem interface web.
+Os testes usam H2 em memória e não precisam de PostgreSQL nem de Eureka. O JAR é gerado em `target/`.
